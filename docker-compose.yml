@@ -1,11 +1,8 @@
 services:
     belabox-receiver:
         container_name: belabox-receiver
-        ports:
-            - '5000:5000/udp'
-            - '8181:8181'
-            - '8282:8282/udp'
-            - '3000:3000'
+        # host networking skips Docker's UDP NAT/conntrack hop for every bonded link
+        network_mode: host
         volumes:
             - './config.json:/app/config.json'
         image: datagutt/belabox-receiver
