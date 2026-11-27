@@ -37,20 +37,15 @@ const handleSlsEvent = (res, query) => {
   const streamKey = params.get("srtauth");
 
   if (query.on_event === "on_connect") {
-    if (streamKey) {
-      const auth = authConfig.get(streamer);
-      if (auth === streamKey) {
-        console.log(`${role_name} connected to ${streamer}`);
-        res.statusCode = 200;
-        res.end();
-        return;
-      } else {
-        console.log(`${role_name} connected to ${streamer} with wrong key`);
-        res.statusCode = 401;
-        res.end();
-        return;
-      }
+    if (streamKey && authConfig.get(streamer) === streamKey) {
+      console.log(`${role_name} connected to ${streamer}`);
+      res.statusCode = 200;
+      res.end();
+      return;
     }
+    console.log(`${role_name} connected to ${streamer} with wrong or missing key`);
+    res.statusCode = 401;
+    res.end();
   } else if (query.on_event === "on_close") {
     console.log(`${role_name} disconnected from ${streamer}`);
     res.statusCode = 200;
@@ -101,15 +96,22 @@ const endpoints = {
   POST: { "/sls/event": handleSlsEvent },
 };
 
-const server = http.createServer((req, res) => {
-  const url = new URL(req.url, `http://${req.headers.host}`);
-  const query = Object.fromEntries(url.searchParams.entries());
+const server = http.createServer(async (req, res) => {
+  // malformed requests (bad Host header, missing srt_url) must not crash the process
+  try {
+    const url = new URL(req.url, "http://localhost");
+    const query = Object.fromEntries(url.searchParams.entries());
 
-  const handler = endpoints[req.method]?.[url.pathname];
-  if (handler) return handler(res, query);
+    const handler = endpoints[req.method]?.[url.pathname];
+    if (handler) return await handler(res, query);
 
-  res.statusCode = 404;
-  res.end("Not Found");
+    res.statusCode = 404;
+    res.end("Not Found");
+  } catch (e) {
+    console.log("bad request", e?.message);
+    if (!res.headersSent) res.statusCode = 400;
+    res.end();
+  }
 });
 
 server.listen(3000, () => console.log("Server started"));
